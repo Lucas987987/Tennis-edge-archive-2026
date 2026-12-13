@@ -1,0 +1,32 @@
+# À créer dans Tennis-edge-archive-2026 : .github/workflows/nettoyer_artefacts.yml
+# Supprime tous les artefacts et caches Actions de CE dépôt (rien d'autre : ni code, ni historique, ni Releases).
+name: Nettoyer les artefacts
+on:
+  workflow_dispatch:
+permissions:
+  actions: write
+jobs:
+  nettoyer:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Supprimer artefacts et caches
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+        run: |
+          total=0
+          while :; do
+            ids=$(gh api "repos/$REPO/actions/artifacts?per_page=100" --jq '.artifacts[].id')
+            [ -z "$ids" ] && break
+            avant=$total
+            for id in $ids; do
+              gh api -X DELETE "repos/$REPO/actions/artifacts/$id" >/dev/null && total=$((total+1))
+            done
+            [ "$total" -eq "$avant" ] && { echo "::warning::suppression bloquée"; break; }
+          done
+          echo "Artefacts supprimés : $total"
+          for c in $(gh api "repos/$REPO/actions/caches?per_page=100" --jq '.actions_caches[].id' || true); do
+            gh api -X DELETE "repos/$REPO/actions/caches/$c" >/dev/null || true
+          done
+          echo "Restants : $(gh api "repos/$REPO/actions/artifacts?per_page=1" --jq '.total_count')"
